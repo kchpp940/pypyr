@@ -1,0 +1,69 @@
+context_parser: pypyr.parser.list
+
+steps:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: steps
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        steps_executed: true
+
+on_success:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: on_success
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        on_success_executed: true
+
+on_failure:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: on_failure
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        on_failure_executed: true
+  - pypyr.steps.stop
+
+custom_group:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: custom_group
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        custom_group_executed: true
+
+custom_success:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: custom_success
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        custom_success_executed: true
+
+custom_failure:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: custom_failure
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        custom_failure_executed: true
+  - pypyr.steps.stop
+
+fail_in_steps:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: fail_in_steps
+  - name: pypyr.steps.contextsetf
+    in:
+      contextSetf:
+        fail_in_steps_executed: true
+  - name: pypyr.steps.py
+    in:
+      py: raise ValueError('intentional failure')
