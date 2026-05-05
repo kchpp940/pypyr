@@ -20,7 +20,6 @@ from pypyr.cache.parsercache import contextparser_cache
 from pypyr.config import config
 from pypyr.context import Context
 from pypyr.errors import Stop, StopPipeline, StopStepGroup
-from pypyr.execution import resolve_execution_plan
 import pypyr.moduleloader
 from pypyr.stepsrunner import StepsRunner
 
@@ -362,18 +361,16 @@ class Pipeline():
         """
         logger.debug("starting")
 
-        execution_plan = resolve_execution_plan(
-            groups=self.groups,
-            success_group=self.success_group,
-            failure_group=self.failure_group,
-            default_group=config.default_group,
-            default_success_group=config.default_success_group,
-            default_failure_group=config.default_failure_group
-        )
+        groups = self.groups
+        success_group = self.success_group
+        failure_group = self.failure_group
 
-        groups = execution_plan.groups
-        success_group = execution_plan.success_group
-        failure_group = execution_plan.failure_group
+        if not groups:
+            groups = [config.default_group]
+
+            if not self.success_group and not self.failure_group:
+                success_group = config.default_success_group
+                failure_group = config.default_failure_group
 
         steps_runner = StepsRunner(
             pipeline_body=self.pipeline_definition.pipeline,

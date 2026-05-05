@@ -3,11 +3,6 @@
 This is the entrypoint for the pypyr API.
 
 Use run() to run a pipeline.
-
-This module provides coordination functions that separate concerns between:
-- Configuration preparation (shortcuts, parse_input logic)
-- Execution planning (groups/success_group/failure_group defaults)
-- Actual pipeline execution
 """
 # can remove __future__ once py 3.10 the lowest supported version
 from __future__ import annotations
@@ -16,11 +11,6 @@ from os import PathLike
 
 from pypyr.context import Context
 from pypyr.pipeline import Pipeline
-from pypyr.execution import (
-    PipelineConfig,
-    ExecutionPlan,
-    resolve_execution_plan,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -109,116 +99,17 @@ def run(
         pypyr.context.Context(): The pypyr context as it is after the pipeline
                                   completes.
     """
-    config = create_pipeline_config(
-        pipeline_name=pipeline_name,
-        args_in=args_in,
-        parse_args=parse_args,
-        dict_in=dict_in,
-        groups=groups,
-        success_group=success_group,
-        failure_group=failure_group,
-        loader=loader,
-        py_dir=py_dir
-    )
-
-    return run_with_config(config)
-
-
-def create_pipeline_config(
-    pipeline_name: str,
-    args_in: list[str] | None = None,
-    parse_args: bool | None = None,
-    dict_in: dict | None = None,
-    groups: list[str] | None = None,
-    success_group: str | None = None,
-    failure_group: str | None = None,
-    loader: str | None = None,
-    py_dir: str | bytes | PathLike | None = None
-) -> PipelineConfig:
-    """Create a PipelineConfig from individual parameters.
-
-    This is a coordination function that transforms individual parameters into
-    a typed PipelineConfig data structure.
-
-    Note: This does NOT handle shortcut resolution or parse_input calculation.
-    Use prepare_pipeline() for that.
-
-    Args:
-        pipeline_name (str): Name of pipeline, sans .yaml at end.
-        args_in (list[str]): All the input arguments after the pipeline name.
-        parse_args (bool): run context_parser in pipeline. Default None.
-        dict_in (dict): Dict-like object to initialize the Context.
-        groups: (list[str]): Step-group names to run in pipeline.
-        success_group (str): Step-group name to run on success completion.
-        failure_group: (str): Step-group name to run on pipeline failure.
-        loader (str): optional. Absolute name of pipeline loader module.
-        py_dir (Path-like): Custom python modules resolve from this dir.
-
-    Returns:
-        PipelineConfig: Configuration object for pipeline execution.
-    """
-    return PipelineConfig(
-        name=pipeline_name,
-        context_args=args_in,
-        parse_input=parse_args,
-        dict_in=dict_in,
-        loader=loader,
-        groups=groups,
-        success_group=success_group,
-        failure_group=failure_group,
-        py_dir=py_dir
-    )
-
-
-def prepare_pipeline(config: PipelineConfig) -> tuple[Pipeline, dict | None]:
-    """Prepare a pipeline for execution.
-
-    This coordination function handles:
-    1. Shortcut resolution from config.shortcuts
-    2. parse_input calculation based on args_in and dict_in
-    3. Creating the Pipeline instance
-
-    This separates the preparation logic from actual execution logic.
-
-    Args:
-        config (PipelineConfig): The pipeline configuration.
-
-    Returns:
-        tuple[Pipeline, dict | None]: The prepared Pipeline instance and the
-            dict_in to use for Context initialization (merged with shortcuts).
-    """
     logger.debug("starting pypyr")
 
-    pipeline, args = Pipeline.new_pipe_and_args(
-        name=config.name,
-        context_args=config.context_args,
-        parse_input=config.parse_input,
-        dict_in=config.dict_in,
-        loader=config.loader,
-        groups=config.groups,
-        success_group=config.success_group,
-        failure_group=config.failure_group,
-        py_dir=config.py_dir
-    )
-
-    return pipeline, args
-
-
-def run_with_config(config: PipelineConfig) -> Context:
-    """Run a pipeline using a PipelineConfig.
-
-    This is the main coordination function that:
-    1. Prepares the pipeline (shortcut resolution, parse_input)
-    2. Creates the Context
-    3. Runs the pipeline
-
-    Args:
-        config (PipelineConfig): The pipeline configuration.
-
-    Returns:
-        pypyr.context.Context(): The pypyr context after pipeline completes.
-    """
-    pipeline, args = prepare_pipeline(config)
+    pipeline, args = Pipeline.new_pipe_and_args(name=pipeline_name,
+                                                context_args=args_in,
+                                                parse_input=parse_args,
+                                                dict_in=dict_in,
+                                                loader=loader,
+                                                groups=groups,
+                                                success_group=success_group,
+                                                failure_group=failure_group,
+                                                py_dir=py_dir)
 
     context = Context(args) if args else Context()
 

@@ -1,12 +1,6 @@
 """cli entry point for pipeline runner.
 
 Parse command line arguments in, invoke pipelinerunner.
-
-This module separates concerns between:
-- CLI argument parsing (get_args, get_parser)
-- Configuration preparation (parsed_args_to_cli_config)
-- Execution setup (initialize_runtime)
-- Error handling and exit code mapping (handle_execution_error, main)
 """
 import argparse
 import signal
@@ -18,15 +12,6 @@ from pypyr.config import config
 import pypyr.log.logger
 import pypyr.pipelinerunner
 import pypyr.version
-from pypyr.execution import (
-    CliConfig,
-    ExitResult,
-    get_exception_exit_code,
-    should_print_traceback,
-    EXIT_CODE_SUCCESS,
-    EXIT_CODE_KEYBOARD_INTERRUPT,
-    EXIT_CODE_ERROR,
-)
 
 
 def main(args=None):
@@ -35,143 +20,42 @@ def main(args=None):
     The setup_py entry_point wraps this in sys.exit already so this effectively
     becomes sys.exit(main()).
     The __main__ entry point similarly wraps sys.exit().
-
-    This is the coordination function that:
-    1. Parses CLI arguments
-    2. Initializes runtime (config, logging)
-    3. Executes the pipeline
-    4. Handles errors and maps to exit codes
-
-    Returns:
-        int: Exit code (0 for success, non-zero for failure).
     """
     if args is None:
         args = sys.argv[1:]
 
     parsed_args = get_args(args)
-    cli_config = parsed_args_to_cli_config(parsed_args)
 
     try:
-        initialize_runtime(cli_config)
-        run_pipeline(cli_config)
-        return EXIT_CODE_SUCCESS
-    except KeyboardInterrupt as e:
-        return handle_keyboard_interrupt()
+        config.init()
+        pypyr.log.logger.set_root_logger(log_level=parsed_args.log_level,
+                                         log_path=parsed_args.log_path)
+
+        pypyr.pipelinerunner.run(
+            pipeline_name=parsed_args.pipeline_name,
+            args_in=parsed_args.context_args,
+            parse_args=True,
+            groups=parsed_args.groups,
+            success_group=parsed_args.success_group,
+            failure_group=parsed_args.failure_group,
+            py_dir=parsed_args.py_dir)
+
+    except KeyboardInterrupt:
+        # Shell standard is 128 + signum = 130 (SIGINT = 2)
+        sys.stdout.write("\n")
+        return 128 + signal.SIGINT
     except Exception as e:
-        return handle_execution_error(e, cli_config.log_level)
+        # stderr and exit code 255
+        sys.stderr.write("\n")
+        sys.stderr.write(f"\033[91m{type(e).__name__}: {str(e)}\033[0;0m")
+        sys.stderr.write("\n")
+        # at this point, you're guaranteed to have args and thus log_level
+        if parsed_args.log_level:
+            if parsed_args.log_level < 10:
+                # traceback prints to stderr by default
+                traceback.print_exc()
 
-
-def parsed_args_to_cli_config(parsed_args) -> CliConfig:
-    """Convert parsed argparse Namespace to CliConfig.
-
-    This coordination function transforms the parsed CLI arguments into
-    a typed CliConfig data structure, separating the parsing concern from
-    the configuration usage concern.
-
-    Args:
-        parsed_args: The argparse.Namespace from get_args().
-
-    Returns:
-        CliConfig: Typed configuration object for CLI execution.
-    """
-    return CliConfig(
-        pipeline_name=parsed_args.pipeline_name,
-        context_args=parsed_args.context_args,
-        log_level=parsed_args.log_level,
-        log_path=parsed_args.log_path,
-        groups=parsed_args.groups,
-        success_group=parsed_args.success_group,
-        failure_group=parsed_args.failure_group,
-        py_dir=parsed_args.py_dir,
-    )
-
-
-def initialize_runtime(cli_config: CliConfig) -> None:
-    """Initialize the pypyr runtime environment.
-
-    This coordination function handles:
-    1. Config initialization
-    2. Logger setup
-
-    This separates the runtime initialization concern from the actual
-    pipeline execution concern.
-
-    Args:
-        cli_config (CliConfig): The CLI configuration containing log settings.
-    """
-    config.init()
-    pypyr.log.logger.set_root_logger(
-        log_level=cli_config.log_level,
-        log_path=cli_config.log_path
-    )
-
-
-def run_pipeline(cli_config: CliConfig) -> None:
-    """Execute the pipeline using the CLI configuration.
-
-    This coordination function translates the CliConfig into the parameters
-    expected by pipelinerunner.run(), separating the CLI configuration concern
-    from the API execution concern.
-
-    Args:
-        cli_config (CliConfig): The CLI configuration.
-
-    Raises:
-        Exception: Any exception from pipeline execution is propagated.
-    """
-    pypyr.pipelinerunner.run(
-        pipeline_name=cli_config.pipeline_name,
-        args_in=cli_config.context_args,
-        parse_args=True,
-        groups=cli_config.groups,
-        success_group=cli_config.success_group,
-        failure_group=cli_config.failure_group,
-        py_dir=cli_config.py_dir
-    )
-
-
-def handle_keyboard_interrupt() -> int:
-    """Handle KeyboardInterrupt and return appropriate exit code.
-
-    This coordination function separates the signal handling concern from
-    the main execution flow.
-
-    Shell standard is 128 + signum = 130 (SIGINT = 2).
-
-    Returns:
-        int: Exit code for keyboard interrupt (130).
-    """
-    sys.stdout.write("\n")
-    return EXIT_CODE_KEYBOARD_INTERRUPT
-
-
-def handle_execution_error(exception: Exception, log_level: int | None) -> int:
-    """Handle execution errors and return appropriate exit code.
-
-    This coordination function:
-    1. Maps exception to exit code
-    2. Prints error message to stderr
-    3. Prints traceback if log_level < 10
-
-    This separates the error handling concern from the main execution flow.
-
-    Args:
-        exception (Exception): The exception that occurred.
-        log_level (int | None): The configured log level.
-
-    Returns:
-        int: Exit code for the error (typically 255).
-    """
-    exit_code = get_exception_exit_code(exception)
-
-    sys.stderr.write("\n")
-    sys.stderr.write(f"\033[91m{type(exception).__name__}: {str(exception)}\033[0;0m")
-    sys.stderr.write("\n")
-
-    if should_print_traceback(log_level):
-        traceback.print_exc()
-
-    return exit_code
+        return 255
 
 # region cli args
 
@@ -250,6 +134,7 @@ def wrap(text, **kwargs):
 
     With gratitude to paul.j3 https://bugs.python.org/issue12806
     """
+    # apply textwrap to each line individually
     text = text.splitlines()
     text = [textwrap.fill(line, **kwargs) for line in text]
     return '\n'.join(text)

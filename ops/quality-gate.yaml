@@ -1,0 +1,80 @@
+context_parser: pypyr.parser.list
+steps:
+  - name: pypyr.steps.call
+    in:
+      call: set_config
+  - name: pypyr.steps.call
+    in:
+      call:
+        - lint
+        - test_quality_gate
+  - name: pypyr.steps.call
+    run: '{argList}'
+    in:
+      call: '{argList}'
+
+lint:
+  - name: pypyr.steps.echo
+    description: --> flake8 linting (new files only)
+    in:
+      echoMe: "--- Running flake8 linting on new quality gate files ---"
+  - name: pypyr.steps.cmd
+    in:
+      cmd: flake8 tests/integration/pypyr/quality_gate_test.py
+
+test_quality_gate:
+  - name: pypyr.steps.echo
+    description: --> quality gate boundary tests
+    in:
+      echoMe: "--- Running Quality Gate Tests (Entrypoint Boundary Tests) ---"
+  - name: pypyr.steps.cmd
+    in:
+      cmd: python -m pytest tests/integration/pypyr/quality_gate_test.py -v --tb=short
+
+full:
+  - name: pypyr.steps.call
+    in:
+      call:
+        - test_unit_core
+        - test_integration
+
+test_unit_core:
+  - name: pypyr.steps.echo
+    description: --> core unit tests
+    in:
+      echoMe: "--- Running Core Unit Tests (cli, pipelinerunner, pipeline) ---"
+  - name: pypyr.steps.cmd
+    in:
+      cmd:
+        - python -m pytest tests/unit/pypyr/cli_test.py -v --tb=short
+        - python -m pytest tests/unit/pypyr/pipelinerunner_test.py -v --tb=short
+        - python -m pytest tests/unit/pypyr/pipeline_test.py -v --tb=short
+
+test_integration:
+  - name: pypyr.steps.echo
+    description: --> integration tests
+    in:
+      echoMe: "--- Running Integration Tests ---"
+  - name: pypyr.steps.cmd
+    in:
+      cmd: python -m pytest tests/integration/pypyr/pipelinerunner_int_test.py -v --tb=short
+
+diagnose:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "=== Quality Gate Diagnostics ==="
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "\nTest Categories:\n- CLI_*: CLI entry point tests\n- API_*: pipelinerunner.run() API tests\n- PARSE_*: parse_args=True/False/None behavior\n- GROUP_*: step group selection behavior\n- ERROR_*: error handling and exit codes\n- BOUNDARY_*: boundary conditions and edge cases\n- SUBPROCESS_*: end-to-end CLI tests"
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "\nExit Codes:\n- KeyboardInterrupt: 130 (128 + SIGINT)\n- Generic Exception: 255\n- Pipeline Not Found: 255 (via CLI)\n- Success: 0"
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "\nKey Behaviors Protected:\n1. parse_args default logic:\n   - dict_in only -> parse_args=False\n   - args_in only or both -> parse_args=True\n   - explicit True/False overrides default\n\n2. Step Groups:\n   - Default: ['steps'] + on_success + on_failure\n   - Explicit groups: only those groups, NO default success/failure\n\n3. Error Handling:\n   - CLI catches exceptions and returns exit codes\n   - API raises exceptions directly\n   - on_failure with pypyr.steps.stop swallows exception"
+
+set_config:
+  - name: pypyr.steps.default
+    in:
+      defaults:
+        argList: null
