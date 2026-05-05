@@ -3,18 +3,14 @@
 This is the entrypoint for the pypyr API.
 
 Use run() to run a pipeline.
-Use validate() to validate a pipeline without executing it.
 """
 # can remove __future__ once py 3.10 the lowest supported version
 from __future__ import annotations
 import logging
 from os import PathLike
 
-from pypyr.cache.loadercache import loader_cache
 from pypyr.context import Context
 from pypyr.pipeline import Pipeline
-from pypyr.pipedef import PipelineDefinition
-from pypyr.validator import PipelineValidator, ValidationResult
 
 logger = logging.getLogger(__name__)
 
@@ -122,123 +118,3 @@ def run(
     logger.debug("pypyr done")
 
     return context
-
-
-def validate(
-    pipeline_name: str,
-    args_in: list[str] | None = None,
-    parse_args: bool | None = None,
-    dict_in: dict | None = None,
-    groups: list[str] | None = None,
-    success_group: str | None = None,
-    failure_group: str | None = None,
-    loader: str | None = None,
-    py_dir: str | bytes | PathLike | None = None
-) -> ValidationResult:
-    """Validate a pipeline configuration without executing it.
-
-    Checks for common issues in the pipeline yaml including:
-    - Invalid step module references
-    - Undefined context key references (best effort)
-    - Missing environment variable placeholders
-    - Non-existent file paths
-    - Invalid plugin entries (context_parser, loader)
-    - Invalid Python expressions in conditions
-
-    Args:
-        pipeline_name (str): Name of pipeline, sans .yaml at end.
-        args_in (list[str]): All the input arguments after the pipeline name
-            from cli. Used for context_parser.
-        parse_args (bool): run context_parser in pipeline. Default True.
-        dict_in (dict): Dict-like object to initialize the Context.
-        groups: (list[str]): Step-group names to validate.
-            Default validates all groups.
-        success_group (str): Step-group name for success handler.
-            Included in validation if present.
-        failure_group (str): Step-group name for failure handler.
-            Included in validation if present.
-        loader (str): optional. Absolute name of pipeline loader module.
-            If not specified will use pypyr.loaders.file.
-        py_dir (Path-like): Custom python modules resolve from this dir.
-
-    Returns:
-        ValidationResult: Contains all issues found during validation.
-            Use result.has_errors to check for errors,
-            result.get_summary() for human-readable output,
-            result.to_json() for structured output.
-
-    Example:
-        >>> from pypyr.pipelinerunner import validate
-        >>> result = validate('my-pipeline')
-        >>> print(result.get_summary())
-        >>> if result.has_errors:
-        ...     print(f"Found {result.error_count} errors")
-    """
-    logger.debug("starting validation for: %s", pipeline_name)
-
-    pipeline, args = Pipeline.new_pipe_and_args(name=pipeline_name,
-                                                context_args=args_in,
-                                                parse_input=parse_args,
-                                                dict_in=dict_in,
-                                                loader=loader,
-                                                groups=groups,
-                                                success_group=success_group,
-                                                failure_group=failure_group,
-                                                py_dir=py_dir)
-
-    if py_dir:
-        import pypyr.moduleloader
-        pypyr.moduleloader.add_sys_path(py_dir)
-
-    loader_instance = loader_cache.get_pype_loader(pipeline.loader)
-
-    pipeline_def: PipelineDefinition = loader_instance.get_pipeline(
-        name=pipeline.name,
-        parent=None
-    )
-
-    context = Context(args) if args else Context()
-
-    step_groups_to_validate = _get_step_groups_to_validate(
-        pipeline.groups,
-        pipeline.success_group,
-        pipeline.failure_group,
-        groups
-    )
-
-    validator = PipelineValidator(context)
-    result = validator.validate(
-        pipeline_body=pipeline_def.pipeline,
-        pipeline_name=pipeline_name,
-        step_group_names=step_groups_to_validate
-    )
-
-    logger.debug(
-        "validation complete: %d errors, %d warnings",
-        result.error_count,
-        result.warning_count
-    )
-
-    return result
-
-
-def _get_step_groups_to_validate(
-    pipeline_groups: list[str] | None,
-    pipeline_success_group: str | None,
-    pipeline_failure_group: str | None,
-    explicit_groups: list[str] | None
-) -> list[str] | None:
-    """Determine which step groups should be validated.
-
-    If explicit groups are specified via CLI/api, only validate those.
-    Otherwise, return None (validate all groups in pipeline).
-    """
-    if explicit_groups:
-        groups_to_check = list(explicit_groups)
-        if pipeline_success_group and pipeline_success_group not in groups_to_check:
-            groups_to_check.append(pipeline_success_group)
-        if pipeline_failure_group and pipeline_failure_group not in groups_to_check:
-            groups_to_check.append(pipeline_failure_group)
-        return groups_to_check
-
-    return None

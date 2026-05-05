@@ -3,7 +3,6 @@
 Parse command line arguments in, invoke pipelinerunner.
 """
 import argparse
-import json
 import signal
 import sys
 import textwrap
@@ -13,7 +12,6 @@ from pypyr.config import config
 import pypyr.log.logger
 import pypyr.pipelinerunner
 import pypyr.version
-from pypyr.validator import ValidationResult
 
 
 def main(args=None):
@@ -33,18 +31,14 @@ def main(args=None):
         pypyr.log.logger.set_root_logger(log_level=parsed_args.log_level,
                                          log_path=parsed_args.log_path)
 
-        if parsed_args.check or parsed_args.check_strict:
-            return _run_validation_mode(parsed_args)
-        else:
-            pypyr.pipelinerunner.run(
-                pipeline_name=parsed_args.pipeline_name,
-                args_in=parsed_args.context_args,
-                parse_args=True,
-                groups=parsed_args.groups,
-                success_group=parsed_args.success_group,
-                failure_group=parsed_args.failure_group,
-                py_dir=parsed_args.py_dir)
-            return 0
+        pypyr.pipelinerunner.run(
+            pipeline_name=parsed_args.pipeline_name,
+            args_in=parsed_args.context_args,
+            parse_args=True,
+            groups=parsed_args.groups,
+            success_group=parsed_args.success_group,
+            failure_group=parsed_args.failure_group,
+            py_dir=parsed_args.py_dir)
 
     except KeyboardInterrupt:
         # Shell standard is 128 + signum = 130 (SIGINT = 2)
@@ -62,35 +56,6 @@ def main(args=None):
                 traceback.print_exc()
 
         return 255
-
-
-def _run_validation_mode(parsed_args) -> int:
-    """Run pipeline in validation-only mode.
-
-    Args:
-        parsed_args: Parsed command line arguments.
-
-    Returns:
-        Exit code: 0 for success, 65 for validation errors in strict mode.
-    """
-    result: ValidationResult = pypyr.pipelinerunner.validate(
-        pipeline_name=parsed_args.pipeline_name,
-        args_in=parsed_args.context_args,
-        parse_args=True,
-        groups=parsed_args.groups,
-        success_group=parsed_args.success_group,
-        failure_group=parsed_args.failure_group,
-        py_dir=parsed_args.py_dir)
-
-    if parsed_args.check_format == 'json':
-        print(result.to_json())
-    else:
-        print(result.get_summary())
-
-    if parsed_args.check_strict and result.has_errors:
-        return 65
-
-    return 0
 
 # region cli args
 
@@ -159,34 +124,6 @@ def get_parser():
     parser.add_argument('--version', action='version',
                         help='Echo version number.',
                         version=f'{pypyr.version.get_version()}')
-
-    parser.add_argument('--check', '--validate', dest='check',
-                        action='store_true',
-                        default=False,
-                        help=wrap(
-                            'Validate pipeline configuration without executing it.\n'
-                            'Checks for common issues like missing step references,\n'
-                            'undefined context keys, invalid environment variables,\n'
-                            'file paths, plugin entries and condition expressions.\n'
-                            'Exits with code 0 even if issues found. '
-                            'Use --check-strict for non-zero exit on errors.'))
-
-    parser.add_argument('--check-strict', '--strict', dest='check_strict',
-                        action='store_true',
-                        default=False,
-                        help=wrap(
-                            'Validate pipeline configuration (like --check), '
-                            'but exit with code 65\nif any errors are found. '
-                            'Warnings do not cause non-zero exit code.'))
-
-    parser.add_argument('--check-format', dest='check_format',
-                        choices=['text', 'json'],
-                        default='text',
-                        help=wrap(
-                            'Output format for validation results.\n'
-                            '"text" (default): Human-readable summary.\n'
-                            '"json": Structured JSON output.'))
-
     return parser
 
 
