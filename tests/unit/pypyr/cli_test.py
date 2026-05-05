@@ -456,3 +456,234 @@ def test_main_pass_with_logpath(mock_config_init):
         success_group=None,
         failure_group=None
     )
+
+
+# ============================================================================
+# Entrypoint Regression Tests - Systematically cover all parameter combinations
+# ============================================================================
+
+@patch('pypyr.config.config.init')
+def test_cli_parse_args_always_true(mock_config_init):
+    """CLI_ENTRY_001: CLI always passes parse_args=True regardless of input.
+
+    This is critical - CLI mode always runs the context_parser.
+    """
+    arg_list = ['test-pipeline']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['parse_args'] is True
+
+
+@patch('pypyr.config.config.init')
+def test_cli_groups_none_uses_defaults(mock_config_init):
+    """CLI_ENTRY_002: When groups=None, defaults are used.
+
+    When groups is None:
+    - groups defaults to ['steps'] (handled by pipeline.py)
+    - success_group defaults to 'on_success' (handled by pipeline.py)
+    - failure_group defaults to 'on_failure' (handled by pipeline.py)
+
+    CLI passes None to pipelinerunner, which then applies defaults in pipeline.py.
+    """
+    arg_list = ['test-pipeline']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['groups'] is None
+    assert call_args[1]['success_group'] is None
+    assert call_args[1]['failure_group'] is None
+
+
+@patch('pypyr.config.config.init')
+def test_cli_explicit_groups_disables_default_handlers(mock_config_init):
+    """CLI_ENTRY_003: Explicit --groups disables default success/failure handlers.
+
+    When --groups is explicitly specified:
+    - CLI passes the specified groups
+    - success_group and failure_group remain None
+    - pipeline.py will NOT apply default handlers when groups is explicitly set
+    """
+    arg_list = ['test-pipeline', '--groups', 'my-group', 'my-other-group']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['groups'] == ['my-group', 'my-other-group']
+    assert call_args[1]['success_group'] is None
+    assert call_args[1]['failure_group'] is None
+
+
+@patch('pypyr.config.config.init')
+def test_cli_explicit_groups_with_success_failure(mock_config_init):
+    """CLI_ENTRY_004: Explicit --groups with --success/--failure.
+
+    When all three are explicitly specified:
+    - groups uses specified value
+    - success_group uses specified value
+    - failure_group uses specified value
+    """
+    arg_list = ['test-pipeline',
+                '--groups', 'custom-steps',
+                '--success', 'custom-success',
+                '--failure', 'custom-failure']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['groups'] == ['custom-steps']
+    assert call_args[1]['success_group'] == 'custom-success'
+    assert call_args[1]['failure_group'] == 'custom-failure'
+
+
+@patch('pypyr.config.config.init')
+def test_cli_single_group_with_success(mock_config_init):
+    """CLI_ENTRY_005: Single --group with --success.
+
+    Single group should be passed as list with one element.
+    """
+    arg_list = ['test-pipeline',
+                '--groups', 'only-one-group',
+                '--success', 'my-success']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['groups'] == ['only-one-group']
+    assert call_args[1]['success_group'] == 'my-success'
+    assert call_args[1]['failure_group'] is None
+
+
+@patch('pypyr.config.config.init')
+def test_cli_dir_parameter(mock_config_init):
+    """CLI_ENTRY_006: --dir parameter is passed correctly."""
+    arg_list = ['test-pipeline', '--dir', '/custom/python/dir']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['py_dir'] == '/custom/python/dir'
+
+
+@patch('pypyr.config.config.init')
+def test_cli_context_args_empty_list(mock_config_init):
+    """CLI_ENTRY_007: No context args passes empty list, not None.
+
+    Important distinction:
+    - No context args: args_in = [] (empty list)
+    - This affects parse_args default behavior in pipelinerunner
+    """
+    arg_list = ['test-pipeline']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['args_in'] == []
+    assert call_args[1]['args_in'] is not None
+
+
+@patch('pypyr.config.config.init')
+def test_cli_context_args_with_values(mock_config_init):
+    """CLI_ENTRY_008: Context args are passed as list."""
+    arg_list = ['test-pipeline', 'arg1', 'arg2=value', 'arg3 with spaces']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            pypyr.cli.main(arg_list)
+
+    call_args = mock_run.call_args
+    assert call_args[1]['args_in'] == ['arg1', 'arg2=value', 'arg3 with spaces']
+
+
+@patch('pypyr.config.config.init')
+def test_cli_all_parameters_combined(mock_config_init):
+    """CLI_ENTRY_009: All parameters combined in one invocation."""
+    arg_list = ['test-pipeline',
+                'ctx-arg-1', 'ctx-arg-2',
+                '--groups', 'g1', 'g2',
+                '--success', 'sg',
+                '--failure', 'fg',
+                '--dir', '/my/dir',
+                '--loglevel', '20',
+                '--logpath', '/log/file.log']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger') as mock_logger:
+            pypyr.cli.main(arg_list)
+
+    mock_logger.assert_called_once_with(log_level=20, log_path='/log/file.log')
+
+    call_args = mock_run.call_args
+    assert call_args[1]['pipeline_name'] == 'test-pipeline'
+    assert call_args[1]['args_in'] == ['ctx-arg-1', 'ctx-arg-2']
+    assert call_args[1]['parse_args'] is True
+    assert call_args[1]['groups'] == ['g1', 'g2']
+    assert call_args[1]['success_group'] == 'sg'
+    assert call_args[1]['failure_group'] == 'fg'
+    assert call_args[1]['py_dir'] == '/my/dir'
+
+
+# ============================================================================
+# Exit Code Tests - Verify KeyboardInterrupt and Exception handling
+# ============================================================================
+
+@patch('pypyr.config.config.init')
+def test_cli_keyboard_interrupt_exit_code_130(mock_config_init):
+    """CLI_EXIT_001: KeyboardInterrupt returns 130.
+
+    Shell standard: 128 + signum = 130 (SIGINT = 2)
+    """
+    import signal
+    arg_list = ['test-pipeline']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            mock_run.side_effect = KeyboardInterrupt()
+            exit_code = pypyr.cli.main(arg_list)
+
+    assert exit_code == 130
+    assert exit_code == 128 + signal.SIGINT
+
+
+@patch('pypyr.config.config.init')
+def test_cli_exception_exit_code_255(mock_config_init):
+    """CLI_EXIT_002: Any exception returns 255."""
+    arg_list = ['test-pipeline']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            mock_run.side_effect = RuntimeError('test exception')
+            exit_code = pypyr.cli.main(arg_list)
+
+    assert exit_code == 255
+
+
+@patch('pypyr.config.config.init')
+def test_cli_success_returns_none(mock_config_init):
+    """CLI_EXIT_003: Successful execution returns None.
+
+    Returning None means sys.exit(None) which is exit code 0.
+    """
+    arg_list = ['test-pipeline']
+
+    with patch('pypyr.pipelinerunner.run') as mock_run:
+        with patch('pypyr.log.logger.set_root_logger'):
+            exit_code = pypyr.cli.main(arg_list)
+
+    assert exit_code is None

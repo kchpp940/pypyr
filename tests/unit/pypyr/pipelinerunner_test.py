@@ -622,3 +622,270 @@ def test_run_shortcut_parser_args_str_raises(mock_pipe, monkeypatch):
         'parser_args': 'arb'
     }}
 # endregion shortcuts
+
+
+# ============================================================================
+# Entrypoint Regression Tests - Systematically cover all API behaviors
+# ============================================================================
+
+def test_api_parse_args_default_logic_dict_in_only(mock_pipe):
+    """API_ENTRY_001: dict_in only -> parse_args=False by default.
+
+    When only dict_in is provided (no args_in), parse_args defaults to False.
+    context_parser will NOT run.
+    """
+    out = run('arb pipe', dict_in={'key': 'value'})
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is False
+    assert call_args[1]['context_args'] is None
+
+
+def test_api_parse_args_default_logic_args_in_only(mock_pipe):
+    """API_ENTRY_002: args_in only -> parse_args=True by default.
+
+    When only args_in is provided (no dict_in), parse_args defaults to True.
+    context_parser WILL run.
+    """
+    out = run('arb pipe', args_in=['arg1', 'arg2'])
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is True
+    assert call_args[1]['context_args'] == ['arg1', 'arg2']
+
+
+def test_api_parse_args_default_logic_both(mock_pipe):
+    """API_ENTRY_003: both args_in and dict_in -> parse_args=True by default.
+
+    When both args_in and dict_in are provided, parse_args defaults to True.
+    context_parser WILL run, and dict_in is merged with parser output.
+    """
+    out = run('arb pipe', args_in=['arg1'], dict_in={'dict_key': 'dict_value'})
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is True
+    assert call_args[1]['context_args'] == ['arg1']
+
+
+def test_api_parse_args_default_logic_neither(mock_pipe):
+    """API_ENTRY_004: neither args_in nor dict_in -> parse_args=True by default.
+
+    When neither is provided, parse_args defaults to True.
+    context_parser WILL run (with empty/None args).
+    """
+    out = run('arb pipe')
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is True
+    assert call_args[1]['context_args'] is None
+
+
+def test_api_parse_args_explicit_true_overrides_dict_in_only(mock_pipe):
+    """API_ENTRY_005: parse_args=True explicit overrides default.
+
+    Even with only dict_in, if parse_args=True is explicit,
+    context_parser WILL run.
+    """
+    out = run('arb pipe', parse_args=True, dict_in={'key': 'value'})
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is True
+
+
+def test_api_parse_args_explicit_false_overrides_args_in(mock_pipe):
+    """API_ENTRY_006: parse_args=False explicit overrides default.
+
+    Even with args_in, if parse_args=False is explicit,
+    context_parser will NOT run.
+    """
+    out = run('arb pipe', args_in=['arg1'], parse_args=False)
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is False
+
+
+def test_api_groups_none_passed_as_none(mock_pipe):
+    """API_ENTRY_007: groups=None is passed as None.
+
+    When groups is None, pipeline.py will apply defaults:
+    - groups = ['steps']
+    - success_group = 'on_success'
+    - failure_group = 'on_failure'
+    """
+    out = run('arb pipe')
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['groups'] is None
+    assert call_args[1]['success_group'] is None
+    assert call_args[1]['failure_group'] is None
+
+
+def test_api_explicit_groups_passed(mock_pipe):
+    """API_ENTRY_008: Explicit groups is passed as-is.
+
+    When groups is explicitly specified:
+    - The groups list is passed
+    - success_group and failure_group remain None
+    - pipeline.py will NOT apply default success/failure handlers
+    """
+    out = run('arb pipe', groups=['g1', 'g2'])
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['groups'] == ['g1', 'g2']
+    assert call_args[1]['success_group'] is None
+    assert call_args[1]['failure_group'] is None
+
+
+def test_api_explicit_groups_with_success_failure(mock_pipe):
+    """API_ENTRY_009: Explicit groups with explicit success/failure.
+
+    When all three are explicitly specified, all are passed as-is.
+    """
+    out = run('arb pipe',
+              groups=['custom-steps'],
+              success_group='custom-success',
+              failure_group='custom-failure')
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['groups'] == ['custom-steps']
+    assert call_args[1]['success_group'] == 'custom-success'
+    assert call_args[1]['failure_group'] == 'custom-failure'
+
+
+def test_api_single_group_as_list(mock_pipe):
+    """API_ENTRY_010: Single group should be in a list."""
+    out = run('arb pipe', groups=['only-group'])
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['groups'] == ['only-group']
+
+
+def test_api_py_dir_passed_correctly(mock_pipe):
+    """API_ENTRY_011: py_dir is passed correctly."""
+    out = run('arb pipe', py_dir='/custom/python/dir')
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['py_dir'] == '/custom/python/dir'
+
+
+def test_api_loader_passed_correctly(mock_pipe):
+    """API_ENTRY_012: loader is passed correctly."""
+    out = run('arb pipe', loader='custom.loader.module')
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['loader'] == 'custom.loader.module'
+
+
+def test_api_all_parameters_combined(mock_pipe):
+    """API_ENTRY_013: All parameters combined in one invocation."""
+    out = run(
+        pipeline_name='arb pipe',
+        args_in=['arg1', 'arg2'],
+        parse_args=True,
+        dict_in={'dict_key': 'dict_value'},
+        groups=['g1', 'g2'],
+        success_group='sg',
+        failure_group='fg',
+        loader='custom.loader',
+        py_dir='/my/dir'
+    )
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['name'] == 'arb pipe'
+    assert call_args[1]['context_args'] == ['arg1', 'arg2']
+    assert call_args[1]['parse_input'] is True
+    assert call_args[1]['groups'] == ['g1', 'g2']
+    assert call_args[1]['success_group'] == 'sg'
+    assert call_args[1]['failure_group'] == 'fg'
+    assert call_args[1]['loader'] == 'custom.loader'
+    assert call_args[1]['py_dir'] == '/my/dir'
+
+
+# ============================================================================
+# Boundary Condition Tests
+# ============================================================================
+
+def test_api_empty_args_in_list(mock_pipe):
+    """API_BOUNDARY_001: Empty args_in list vs None.
+
+    Important distinction:
+    - args_in=[] (empty list): considered "no args" for parse_args default
+    - args_in=None: also considered "no args"
+
+    Both with dict_in will result in parse_args=False by default.
+    """
+    out = run('arb pipe', args_in=[], dict_in={'key': 'value'})
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is False
+    assert call_args[1]['context_args'] == []
+
+
+def test_api_empty_dict_in(mock_pipe):
+    """API_BOUNDARY_002: Empty dict_in vs None.
+
+    Empty dict_in {} is still considered "has dict_in" for parse_args default.
+    """
+    out = run('arb pipe', dict_in={})
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is False
+
+
+def test_api_empty_args_in_without_dict_in(mock_pipe):
+    """API_BOUNDARY_003: Empty args_in without dict_in.
+
+    Empty args_in [] without dict_in -> parse_args=True by default.
+    """
+    out = run('arb pipe', args_in=[])
+
+    mock_pipe.assert_called_once()
+    call_args = mock_pipe.call_args
+    assert call_args[1]['parse_input'] is True
+    assert call_args[1]['context_args'] == []
+
+
+def test_api_context_object_returned(mock_pipe):
+    """API_BOUNDARY_004: run() always returns Context object."""
+    from pypyr.context import Context
+
+    out = run('arb pipe')
+    assert isinstance(out, Context)
+    assert not out.is_in_pipeline_scope
+
+
+def test_api_context_with_dict_in(mock_pipe):
+    """API_BOUNDARY_005: dict_in values are in returned Context."""
+    out = run('arb pipe', dict_in={'test_key': 'test_value'})
+
+    assert out['test_key'] == 'test_value'
+
+
+def test_api_exception_propagates(mock_pipe):
+    """API_BOUNDARY_006: API propagates exceptions (CLI catches them).
+
+    Unlike CLI which catches exceptions and returns exit codes,
+    pipelinerunner.run() propagates exceptions directly.
+    """
+    mock_pipe.return_value.run.side_effect = ValueError('test error')
+
+    with pytest.raises(ValueError) as exc_info:
+        run('arb pipe')
+
+    assert 'test error' in str(exc_info.value)
+    mock_pipe.assert_called_once()
