@@ -1,0 +1,64 @@
+# pypyr 验证功能示例 pipeline
+# 这个 pipeline 展示了各种验证场景
+#
+# 使用方式:
+#   pypyr --check tests/pipelines/check-demo          # 基本验证
+#   pypyr --check-strict tests/pipelines/check-demo    # 严格模式，有错误返回 65
+#   pypyr --check --check-format json tests/pipelines/check-demo  # JSON 输出
+
+context_parser: pypyr.parser.string
+
+# common 是 YAML 锚点定义，不是 step group
+# 验证器应该忽略它（因为值是 dict，不是 list）
+common:
+  retry_config: &common_retry
+    sleep: 1
+    max: 3
+
+# steps 是默认的主 step group
+steps:
+  # 有效的 step 引用
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "Hello from {name}"
+
+  # 无效的 Python 条件表达式（语法错误）
+  - name: pypyr.steps.echo
+    run: !py "invalid syntax here!"
+    in:
+      echoMe: "This won't work"
+
+  # 引用可能未定义的 context key
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "Value: {undefined_key}"
+
+  # 引用环境变量
+  - name: pypyr.steps.set
+    in:
+      set:
+        env_val: "{env['HOME']}"
+        missing_env: "{env['NONEXISTENT_VAR_12345']}"
+
+  # 不存在的文件路径
+  - name: pypyr.steps.echo
+    in:
+      path: "/nonexistent/path/should/not/exist.txt"
+
+# 自定义 step group - 应该被验证
+my_custom_group:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "Custom group step"
+
+# on_success - 应该被验证
+on_success:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "Success!"
+
+# on_failure - 应该被验证
+on_failure:
+  - name: pypyr.steps.echo
+    in:
+      echoMe: "Something went wrong"
